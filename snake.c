@@ -13,6 +13,8 @@
 #define OBSTACLE '#'
 #define FOOD     'f'
 #define SNAKE_HEAD 'O'
+#define SNAKE_BODY '*'
+
 
 /* Directions for the snake */
 #define UP    1
@@ -22,6 +24,14 @@
 
 /*Sleep time*/
 #define SLEEP_DELAY 600
+
+/*Snake body */
+struct Snake {
+    int *bodyX;     // 指標，指向 malloc 出來的陣列
+    int *bodyY;
+    int length;     // 目前蛇有幾節
+    int lives;      // 生命數，之後道具會用
+};
 
 /* The map is ONE block of memory (a 1D array) made with malloc.
  * Cell (x, y) is stored at map[y * width + x].
@@ -194,8 +204,55 @@ int is_blocked(char *map, int width, int height, int x, int y)
     {
         return 1 ;
     }
+    if(map[y * width + x] == SNAKE_BODY)
+    {
+        return 1 ;
+    }
     
     return 0 ;
+}
+
+int init_snake(struct Snake *snake, int width, int height) // Initialize the snake structure
+{
+    snake->bodyX = malloc(width * height * sizeof(int));
+    if(snake->bodyX == NULL)
+    {
+        return 0 ;
+    }
+    snake->bodyY = malloc(width * height * sizeof(int));
+    if(snake->bodyY == NULL)
+    {
+        free(snake->bodyX);
+        return 0 ;
+    }
+    snake->bodyX[0] = width / 2;
+    snake->bodyY[0] = height / 2 ;
+    snake->length = 1 ;
+    snake->lives = 1 ;
+
+    return 1 ;
+}
+
+void free_snake(struct Snake *snake)
+{
+    free(snake->bodyX);
+    free(snake->bodyY);
+}
+
+/* Move the body one step. Only changes the coordinate arrays, not the map.
+ * ate = 1 means the snake just ate food, so it grows by one. */
+void move_snake_body(struct Snake *snake, int nextX, int nextY, int ate)
+{
+    if(ate)snake->length++;
+
+    for(int i = snake->length - 1 ; i >= 1 ; i--)
+    {
+        snake->bodyX[i] = snake->bodyX[i-1];
+        snake->bodyY[i] = snake->bodyY[i-1]; 
+    }
+
+    snake->bodyX[0] = nextX ;
+    snake->bodyY[0] = nextY ;
 }
 
 int main(void)
@@ -205,8 +262,7 @@ int main(void)
     int width = ask_size("width", MIN_SIZE, MAX_SIZE);
     int height = ask_size("height", MIN_SIZE, MAX_SIZE);
     int dir = RIGHT; // initial direction of the snake
-    int headX = width / 2 ;
-    int headY = height / 2 ;
+    struct Snake snake;
     
     char *map = create_map(width, height);
     if (map == NULL) {
@@ -214,34 +270,56 @@ int main(void)
         return 1;
     }
 
+    if(!init_snake(&snake , width , height))
+    {
+        printf("Not enough memory.\n");
+        free(map);            // 蛇失敗了，地圖已經配置，要記得釋放
+        return 1;
+    }
+
+
     place_obstacles(map, width, height, 5, 1);
     place_random(map, width, height, FOOD, 1);
-    map[headY * width + headX] = SNAKE_HEAD ;
+    map[snake.bodyY[0] * width + snake.bodyX[0]] = SNAKE_HEAD ;
 
     system("cls");
     print_map(map, width, height);
 
     while (1) 
     {
+        int ate = 0;
         move_detection(&dir);
 
-        int nextX = headX;
-        int nextY = headY;
+        int nextX = snake.bodyX[0];
+        int nextY = snake.bodyY[0];
         move_head(&nextX, &nextY, dir);
 
         if (is_blocked(map, width, height, nextX, nextY)) {
             break;
         }
 
-        map[headY * width + headX] = EMPTY;
-        headX = nextX;
-        headY = nextY;
-        map[headY * width + headX] = SNAKE_HEAD;
+        if(map[nextY * width + nextX] == FOOD) ate = 1 ;
+        else 
+        {
+            map[snake.bodyY[snake.length - 1] * width + snake.bodyX[snake.length - 1]] = EMPTY ;
+        }
+        
+        move_snake_body(&snake , nextX , nextY , ate);
+
+        if(snake.length > 1) 
+        {
+            map[snake.bodyY[1] * width + snake.bodyX[1]] = SNAKE_BODY ;
+        }
+
+        map[snake.bodyY[0] * width + snake.bodyX[0]] = SNAKE_HEAD;
+        if(ate) place_random(map , width , height , FOOD , 1);
+
         reset_cursor();
         print_map(map, width, height);
         Sleep(SLEEP_DELAY);
     }
 
+    free_snake(&snake);
     free(map);
     printf("Game Over");
     return 0;
