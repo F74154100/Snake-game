@@ -33,6 +33,8 @@ struct Snake {
     int lives;      // 生命數，之後道具會用
 };
 
+enum GameResult { RESULT_LOSE, RESULT_WIN };
+
 /* The map is ONE block of memory (a 1D array) made with malloc.
  * Cell (x, y) is stored at map[y * width + x].
  * Example with width = 5: row 0 uses map[0..4], row 1 uses map[5..9], ... */
@@ -255,26 +257,28 @@ void move_snake_body(struct Snake *snake, int nextX, int nextY, int ate)
     snake->bodyY[0] = nextY ;
 }
 
-int main(void)
+void play_round(void)
 {
-    srand(time(NULL));
-
     int width = ask_size("width", MIN_SIZE, MAX_SIZE);
     int height = ask_size("height", MIN_SIZE, MAX_SIZE);
     int dir = RIGHT; // initial direction of the snake
+    int score = 0;
+    int win_length = width * height / 4; 
+    if (win_length > 20) win_length = 20;  
     struct Snake snake;
+    enum GameResult result = RESULT_LOSE; 
     
     char *map = create_map(width, height);
     if (map == NULL) {
         printf("Not enough memory.\n");
-        return 1;
+        return ;
     }
 
     if(!init_snake(&snake , width , height))
     {
         printf("Not enough memory.\n");
         free(map);            // 蛇失敗了，地圖已經配置，要記得釋放
-        return 1;
+        return ;
     }
 
 
@@ -312,15 +316,60 @@ int main(void)
         }
 
         map[snake.bodyY[0] * width + snake.bodyX[0]] = SNAKE_HEAD;
-        if(ate) place_random(map , width , height , FOOD , 1);
+        if(ate) 
+        {
+            place_random(map , width , height , FOOD , 1);
+            score+= 10 ;
+        }
 
         reset_cursor();
         print_map(map, width, height);
+        printf("Score: %d       \n", score);
+
+        if (snake.length >= win_length) 
+        {
+            result = RESULT_WIN;
+            break;
+        }
+
         Sleep(SLEEP_DELAY);
     }
 
     free_snake(&snake);
     free(map);
-    printf("Game Over");
+    
+    if (result == RESULT_WIN) {
+        printf("Congratulations! You won!\n");
+    }
+    else 
+    {
+        printf("Game Over! You lost!\n");
+    }
+    printf("Final Score: %d\n", score);
+    return ;
+}
+
+/* Ask whether to play again. Returns 1 for yes, 0 for no. */
+int ask_play_again(void)
+{
+    while (_kbhit()) _getch();
+    printf("Do you want to play again? (y/n)\n");
+
+    while (1)
+    {
+        char ans = _getch();
+        if (ans == 'y' || ans == 'Y') return 1;
+        if (ans == 'n' || ans == 'N') return 0;
+    }
+}
+
+int main(void)
+{
+    srand(time(NULL));          // 只在程式開頭呼叫一次
+    do {
+        play_round();           // 玩一整局
+    } while (ask_play_again());
+    printf("Thanks for playing! Press any key to exit.\n");
+    _getch();
     return 0;
 }
