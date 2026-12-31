@@ -4,6 +4,10 @@
 #include <conio.h>
 #include <windows.h>
 
+/*Speed init*/
+#define START_DELAY 700
+#define MIN_DELAY 400
+
 /* Map size limits */
 #define MIN_SIZE 5
 #define MAX_SIZE 40
@@ -15,6 +19,8 @@
 #define SNAKE_HEAD 'O'
 #define SNAKE_BODY '*'
 
+/* unknown booster  */
+#define BOOSTER '?'
 
 /* Directions for the snake */
 #define UP    1
@@ -22,8 +28,7 @@
 #define LEFT  3
 #define RIGHT 4
 
-/*Sleep time*/
-#define SLEEP_DELAY 600
+
 
 /*Snake body */
 struct Snake {
@@ -34,6 +39,8 @@ struct Snake {
 };
 
 enum GameResult { RESULT_LOSE, RESULT_WIN };
+
+enum BoosterType { BOOST_SPEED, BOOST_SHRINK, BOOST_LIFE };
 
 /* The map is ONE block of memory (a 1D array) made with malloc.
  * Cell (x, y) is stored at map[y * width + x].
@@ -257,12 +264,51 @@ void move_snake_body(struct Snake *snake, int nextX, int nextY, int ate)
     snake->bodyY[0] = nextY ;
 }
 
+/* Pick a random booster and apply its effect. */
+void apply_booster(struct Snake *snake, char *map, int width, int *delay)
+{
+    enum BoosterType type = rand() % 3;
+    
+
+    if (type == BOOST_SPEED)
+    {
+        *delay -= 50;
+        if (*delay < MIN_DELAY) *delay = MIN_DELAY;
+    }
+    else if (type == BOOST_SHRINK)
+    {
+        int snake_length = snake->length - 2 ;
+
+        if(snake_length < 1)  snake_length = 1;
+       
+        for(int i = snake_length ; i < snake->length ; i++)
+        {
+            map[snake->bodyY[i] * width + snake->bodyX[i]] = EMPTY ;
+        }
+
+        snake->length = snake_length ;
+    }
+    else    // BOOST_LIFE
+    {
+        snake->lives++;
+    }
+}
+
+void draw_frame(char *map , int width , int height , int score , int lives)
+{
+    reset_cursor();
+    print_map(map, width, height);
+    printf("Score: %d   \n", score);
+    printf("Lives: %d   \n", lives);
+}
+
 void play_round(void)
 {
     int width = ask_size("width", MIN_SIZE, MAX_SIZE);
     int height = ask_size("height", MIN_SIZE, MAX_SIZE);
     int dir = RIGHT; // initial direction of the snake
     int score = 0;
+    int delay = START_DELAY;
     int win_length = width * height / 4; 
     if (win_length > 20) win_length = 20;  
     struct Snake snake;
@@ -298,15 +344,31 @@ void play_round(void)
         int nextY = snake.bodyY[0];
         move_head(&nextX, &nextY, dir);
 
-        if (is_blocked(map, width, height, nextX, nextY)) {
-            break;
+        if (is_blocked(map, width, height, nextX, nextY))
+        {
+            if (snake.lives > 1)
+            {
+                snake.lives--;
+                draw_frame(map, width, height, score, snake.lives);   // 更新畫面上的命數
+                while (_kbhit()) _getch();                            // 清掉撞到前亂按的鍵
+                Sleep(1000);                                          // 給玩家一秒鐘反應
+                continue;                                             // 回到迴圈開頭
+            }
+            break;                                                    // 沒命了，結束
         }
 
         if(map[nextY * width + nextX] == FOOD) ate = 1 ;
-        else 
+         
+        if (map[nextY * width + nextX] == BOOSTER)
         {
-            map[snake.bodyY[snake.length - 1] * width + snake.bodyX[snake.length - 1]] = EMPTY ;
+            apply_booster(&snake, map, width, &delay);
         }
+        
+        if (!ate)    // 吃到食物時尾巴不動
+        {
+            map[snake.bodyY[snake.length - 1] * width + snake.bodyX[snake.length - 1]] = EMPTY;
+        }
+        
         
         move_snake_body(&snake , nextX , nextY , ate);
 
@@ -319,12 +381,13 @@ void play_round(void)
         if(ate) 
         {
             place_random(map , width , height , FOOD , 1);
+            if(rand() % 4 == 0) place_random(map , width , height , BOOSTER , 1);
             score+= 10 ;
         }
 
-        reset_cursor();
-        print_map(map, width, height);
-        printf("Score: %d       \n", score);
+
+
+        draw_frame(map , width , height , score , snake.lives);
 
         if (snake.length >= win_length) 
         {
@@ -332,7 +395,7 @@ void play_round(void)
             break;
         }
 
-        Sleep(SLEEP_DELAY);
+        Sleep(delay);
     }
 
     free_snake(&snake);
